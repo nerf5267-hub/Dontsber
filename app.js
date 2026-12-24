@@ -1,9 +1,9 @@
-// BluePay v8 — меню доната с категориями + синхронизация с Кейс Симулятором
-console.log('BluePay v8 loaded');
+// BluePay v9 — донат голды, Battle Pass и Спинов + синхронизация с игрой
+console.log('BluePay v9 loaded');
 
 const STORAGE_KEY = 'bluepay_state_v7';
 const GAME_SYNC_KEY = 'bluepay_game_sync_v1';
-const GAME_URL = 'https://github.io';
+const GAME_URL = '../Case-simulator-/';
 
 const BILLIONAIRE_ACCOUNT = {
   name: 'Аккаунт Миллиардер',
@@ -18,6 +18,13 @@ const BATTLE_PASS_LEVELS = [
   { level: 45, price: 11250 },
 ];
 
+const SPIN_PACKS = [
+  { spins: 1, price: 150 },
+  { spins: 5, price: 700 },
+  { spins: 10, price: 1300 },
+  { spins: 25, price: 3000 },
+];
+
 const GOLD_RATE = 0.5;
 
 function defaultState() {
@@ -25,6 +32,7 @@ function defaultState() {
     balance: 1000,
     gold: 0,
     battlePassLevel: 0,
+    spins: 0,
     billionaireBalance: 100_000_000_000,
     profile: { name: 'Игрок', emoji: '🎮', account: '40817 810 0 0000 0000000' },
     history: [],
@@ -36,12 +44,12 @@ function loadState() {
     const raw = localStorage.getItem(STORAGE_KEY);
     const base = raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
 
-    // Подтягиваем актуальные голду и уровень БП, если игрок тратил голду в симуляторе
     const syncRaw = localStorage.getItem(GAME_SYNC_KEY);
     if (syncRaw) {
       const syncData = JSON.parse(syncRaw);
       if (typeof syncData.gold === 'number') base.gold = syncData.gold;
       if (typeof syncData.battlePassLevel === 'number') base.battlePassLevel = syncData.battlePassLevel;
+      if (typeof syncData.spins === 'number') base.spins = syncData.spins;
     }
     return base;
   } catch {
@@ -59,6 +67,7 @@ function syncWithGame() {
         ...prev,
         gold: state.gold,
         battlePassLevel: state.battlePassLevel,
+        spins: state.spins || 0,
         updatedAt: Date.now(),
       })
     );
@@ -78,8 +87,8 @@ syncWithGame();
 let currentTab = 'home';
 let donateView = 'menu';
 let selectedBp = 0;
+let selectedSpinPack = 0;
 
-// Автообновление экрана, если голду потратили в соседней вкладке с игрой
 window.addEventListener('storage', (e) => {
   if (e.key === GAME_SYNC_KEY || e.key === STORAGE_KEY) {
     state = loadState();
@@ -87,7 +96,6 @@ window.addEventListener('storage', (e) => {
   }
 });
 
-// Если вернулись на вкладку банка из игры — обновляем баланс голды
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) {
     state = loadState();
@@ -143,9 +151,11 @@ function renderHome() {
     </div>
 
     <div class="card">
-      <div class="balance-label">Голда в «Кейс Симулятор»</div>
+      <div class="balance-label">Баланс в «Кейс Симулятор»</div>
       <div class="balance-value" style="font-size:26px">${goldStr(state.gold)}</div>
-      <div style="font-size:12px;color:var(--muted);margin-top:4px">Battle Pass: ${state.battlePassLevel} ур.</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">
+        Battle Pass: ${state.battlePassLevel} ур. · Спины: ${state.spins || 0} шт.
+      </div>
       <div class="actions" style="margin-top:12px">
         <a class="btn btn-ghost" href="${GAME_URL}" style="text-decoration:none;text-align:center;width:100%">Открыть игру →</a>
       </div>
@@ -199,6 +209,24 @@ function renderDonateMenu() {
     <div class="section-title">Донат в «Кейс Симулятор»</div>
     <div class="section-sub">Выбери, что хочешь приобрести</div>
 
+    <div class="donate-cat" id="cat-gold">
+      <div class="donate-cat-icon">🪙</div>
+      <div class="donate-cat-info">
+        <div class="donate-cat-name">Голда</div>
+        <div class="donate-cat-desc">Любое количество · 1 G = 0.5 ₽</div>
+      </div>
+      <div class="donate-cat-arrow">›</div>
+    </div>
+
+    <div class="donate-cat" id="cat-spins">
+      <div class="donate-cat-icon">🎡</div>
+      <div class="donate-cat-info">
+        <div class="donate-cat-name">Спины (PARANOIA SPIN)</div>
+        <div class="donate-cat-desc">Покупка спинов: 1, 5, 10 или 25</div>
+      </div>
+      <div class="donate-cat-arrow">›</div>
+    </div>
+
     <div class="donate-cat" id="cat-bp">
       <div class="donate-cat-icon">🎫</div>
       <div class="donate-cat-info">
@@ -207,14 +235,30 @@ function renderDonateMenu() {
       </div>
       <div class="donate-cat-arrow">›</div>
     </div>
+  `;
+}
 
-    <div class="donate-cat" id="cat-gold">
-      <div class="donate-cat-icon">🪙</div>
-      <div class="donate-cat-info">
-        <div class="donate-cat-name">Голда</div>
-        <div class="donate-cat-desc">Любое количество · 1 G = 0.5 ₽</div>
+function renderDonateSpins() {
+  return `
+    <button class="back-btn" id="donate-back">‹ Назад</button>
+    <div class="section-title">PARANOIA SPIN</div>
+    <div class="section-sub">Выбери набор спинов для рулетки</div>
+
+    <div class="card">
+      <div class="bp-grid">
+        ${SPIN_PACKS.map((sp, i) => `
+          <div class="bp-option ${i === selectedSpinPack ? 'selected' : ''}" data-spin="${i}">
+            <div class="bp-level">${sp.spins} ${sp.spins === 1 ? 'спин' : sp.spins < 5 ? 'спина' : 'спинов'}</div>
+            <div class="bp-price">${money(sp.price)}</div>
+          </div>
+        `).join('')}
       </div>
-      <div class="donate-cat-arrow">›</div>
+      <button class="btn btn-primary" style="width:100%;margin-top:16px" id="spin-buy">
+        Купить за ${money(SPIN_PACKS[selectedSpinPack].price)}
+      </button>
+      <div style="font-size:11px;color:var(--muted);margin-top:10px;text-align:center">
+        Доступно спинов в игре: ${state.spins || 0}
+      </div>
     </div>
   `;
 }
@@ -307,6 +351,7 @@ function renderProfile() {
       <div class="profile-field"><span>Счёт</span><span>${state.profile.account}</span></div>
       <div class="profile-field"><span>Баланс</span><span>${money(state.balance)}</span></div>
       <div class="profile-field"><span>Голда</span><span>${goldStr(state.gold)}</span></div>
+      <div class="profile-field"><span>Спины</span><span>${state.spins || 0} шт.</span></div>
       <div class="profile-field"><span>Battle Pass</span><span>${state.battlePassLevel} ур.</span></div>
       <div class="profile-field"><span>Счёт-источник</span><span>${BILLIONAIRE_ACCOUNT.name}</span></div>
       <div class="profile-field"><span>Баланс источника</span><span>${money(state.billionaireBalance)}</span></div>
@@ -392,6 +437,24 @@ function doDonateGold(gold) {
   });
 }
 
+function doBuySpins(pack) {
+  if (state.balance < pack.price) {
+    toast('Недостаточно средств. Пополни баланс через перевод.');
+    return;
+  }
+  state.balance -= pack.price;
+  state.spins = (state.spins || 0) + pack.spins;
+  addHistory('spins', `PARANOIA SPIN: +${pack.spins} шт.`, pack.price, 'minus');
+  saveState();
+  showSuccess({
+    title: 'Оплата выполнена',
+    subtitle: `Зачислено ${pack.spins} ${pack.spins === 1 ? 'спин' : pack.spins < 5 ? 'спина' : 'спинов'}`,
+    amount: '−' + money(pack.price),
+    detail: `Всего спинов: ${state.spins}`,
+    showReturnGame: true,
+  });
+}
+
 function doBuyBattlePass(bp) {
   if (state.balance < bp.price) {
     toast('Недостаточно средств. Пополни баланс через перевод.');
@@ -415,6 +478,7 @@ function doBuyBattlePass(bp) {
 function renderDonate() {
   if (donateView === 'bp') return renderDonateBp();
   if (donateView === 'gold') return renderDonateGold();
+  if (donateView === 'spins') return renderDonateSpins();
   return renderDonateMenu();
 }
 
@@ -454,8 +518,17 @@ function render() {
 
   if (currentTab === 'donate') {
     if (donateView === 'menu') {
-      document.getElementById('cat-bp').onclick = () => { donateView = 'bp'; render(); };
       document.getElementById('cat-gold').onclick = () => { donateView = 'gold'; render(); };
+      document.getElementById('cat-spins').onclick = () => { donateView = 'spins'; render(); };
+      document.getElementById('cat-bp').onclick = () => { donateView = 'bp'; render(); };
+    }
+
+    if (donateView === 'spins') {
+      document.getElementById('donate-back').onclick = () => { donateView = 'menu'; render(); };
+      document.querySelectorAll('[data-spin]').forEach(el => {
+        el.onclick = () => { selectedSpinPack = Number(el.dataset.spin); render(); };
+      });
+      document.getElementById('spin-buy').onclick = () => doBuySpins(SPIN_PACKS[selectedSpinPack]);
     }
 
     if (donateView === 'bp') {
