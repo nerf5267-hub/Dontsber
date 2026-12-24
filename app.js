@@ -1,7 +1,9 @@
-// BluePay v7 — меню доната с категориями, без промокодов, без пин-кода
-console.log('BluePay v7 loaded');
+// BluePay v8 — меню доната с категориями + синхронизация с Кейс Симулятором
+console.log('BluePay v8 loaded');
 
 const STORAGE_KEY = 'bluepay_state_v7';
+const GAME_SYNC_KEY = 'bluepay_game_sync_v1';
+const GAME_URL = 'https://github.io';
 
 const BILLIONAIRE_ACCOUNT = {
   name: 'Аккаунт Миллиардер',
@@ -32,20 +34,66 @@ function defaultState() {
 function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
+    const base = raw ? { ...defaultState(), ...JSON.parse(raw) } : defaultState();
+
+    // Подтягиваем актуальные голду и уровень БП, если игрок тратил голду в симуляторе
+    const syncRaw = localStorage.getItem(GAME_SYNC_KEY);
+    if (syncRaw) {
+      const syncData = JSON.parse(syncRaw);
+      if (typeof syncData.gold === 'number') base.gold = syncData.gold;
+      if (typeof syncData.battlePassLevel === 'number') base.battlePassLevel = syncData.battlePassLevel;
+    }
+    return base;
   } catch {
     return defaultState();
   }
 }
 
+function syncWithGame() {
+  try {
+    const prevRaw = localStorage.getItem(GAME_SYNC_KEY);
+    const prev = prevRaw ? JSON.parse(prevRaw) : {};
+    localStorage.setItem(
+      GAME_SYNC_KEY,
+      JSON.stringify({
+        ...prev,
+        gold: state.gold,
+        battlePassLevel: state.battlePassLevel,
+        updatedAt: Date.now(),
+      })
+    );
+  } catch (e) {
+    console.warn('Sync error:', e);
+  }
+}
+
 function saveState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  syncWithGame();
 }
 
 let state = loadState();
+syncWithGame();
+
 let currentTab = 'home';
 let donateView = 'menu';
 let selectedBp = 0;
+
+// Автообновление экрана, если голду потратили в соседней вкладке с игрой
+window.addEventListener('storage', (e) => {
+  if (e.key === GAME_SYNC_KEY || e.key === STORAGE_KEY) {
+    state = loadState();
+    render();
+  }
+});
+
+// Если вернулись на вкладку банка из игры — обновляем баланс голды
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) {
+    state = loadState();
+    render();
+  }
+});
 
 const $screen = document.getElementById('screen');
 const $toast = document.getElementById('toast');
@@ -97,6 +145,10 @@ function renderHome() {
     <div class="card">
       <div class="balance-label">Голда в «Кейс Симулятор»</div>
       <div class="balance-value" style="font-size:26px">${goldStr(state.gold)}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px">Battle Pass: ${state.battlePassLevel} ур.</div>
+      <div class="actions" style="margin-top:12px">
+        <a class="btn btn-ghost" href="${GAME_URL}" style="text-decoration:none;text-align:center;width:100%">Открыть игру →</a>
+      </div>
     </div>
 
     <div class="card">
@@ -285,7 +337,7 @@ function renderHomeHistory() {
 
 // ---------- Успех и действия ----------
 
-function showSuccess({ title, subtitle, amount, detail }) {
+function showSuccess({ title, subtitle, amount, detail, showReturnGame = false }) {
   const overlay = document.createElement('div');
   overlay.className = 'success-overlay';
   overlay.innerHTML = `
@@ -294,7 +346,8 @@ function showSuccess({ title, subtitle, amount, detail }) {
     <div class="success-sub">${subtitle}</div>
     <div class="success-amount">${amount}</div>
     <div class="success-sub">${detail}</div>
-    <button class="success-btn" id="success-ok">Готово</button>
+    ${showReturnGame ? `<a class="success-btn" href="${GAME_URL}" style="text-decoration:none;display:inline-block;margin-bottom:10px">Вернуться в игру</a>` : ''}
+    <button class="success-btn" id="success-ok" style="${showReturnGame ? 'background:rgba(255,255,255,0.2);color:#fff;' : ''}">Готово</button>
   `;
   document.body.appendChild(overlay);
   overlay.querySelector('#success-ok').onclick = () => {
@@ -335,6 +388,7 @@ function doDonateGold(gold) {
     subtitle: 'Голда зачислена в «Кейс Симулятор»',
     amount: '+' + goldStr(gold),
     detail: `Списано ${money(cost)}`,
+    showReturnGame: true,
   });
 }
 
@@ -352,6 +406,7 @@ function doBuyBattlePass(bp) {
     subtitle: `Battle Pass: +${bp.level} ${bp.level === 1 ? 'уровень' : 'уровней'}`,
     amount: '−' + money(bp.price),
     detail: `Текущий уровень: ${state.battlePassLevel}`,
+    showReturnGame: true,
   });
 }
 
