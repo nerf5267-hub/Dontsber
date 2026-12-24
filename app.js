@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'bluepay_state_v2';
+const STORAGE_KEY = 'bluepay_state_v3';
 const PIN = '12345';
 
 const BILLIONAIRE_ACCOUNT = {
@@ -11,7 +11,7 @@ function defaultState() {
   return {
     balance: 1000,
     gold: 0,
-    billionaireBalance: 100_000_000_000, // 100 млрд
+    billionaireBalance: 100_000_000_000,
     profile: { name: 'Игрок', emoji: '🎮', account: '40817 810 0 0000 0000000' },
     history: [],
   };
@@ -32,9 +32,7 @@ function saveState() {
 
 let state = loadState();
 let currentTab = 'home';
-
-// временные данные для перевода / доната
-let pendingAction = null; // { kind: 'topup'|'donate', amount, gold? }
+let pendingAction = null;
 let pinBuffer = '';
 
 const $screen = document.getElementById('screen');
@@ -79,8 +77,8 @@ function renderHome() {
       <div class="balance-label">Доступно на счёте</div>
       <div class="balance-value">${money(state.balance)}</div>
       <div class="actions">
-        <button class="btn btn-primary" id="go-topup">Пополнить</button>
-        <button class="btn btn-ghost" id="go-donate">Донат в игру</button>
+        <button class="btn btn-primary" id="home-transfer">Перевести</button>
+        <button class="btn btn-ghost" id="home-donate">Донат в игру</button>
       </div>
     </div>
 
@@ -92,7 +90,7 @@ function renderHome() {
     <div class="card">
       <div class="balance-label">${BILLIONAIRE_ACCOUNT.emoji} ${BILLIONAIRE_ACCOUNT.name}</div>
       <div class="balance-value" style="font-size:22px">${money(state.billionaireBalance)}</div>
-      <div style="font-size:11px;color:var(--muted);margin-top:6px">Виртуальный счёт-источник для демо-пополнений</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px">Виртуальный счёт-источник для демо-переводов</div>
     </div>
 
     <div class="section-title">Последние операции</div>
@@ -100,10 +98,10 @@ function renderHome() {
   `;
 }
 
-function renderTopup() {
+function renderTransfer() {
   return `
-    <div class="section-title">Пополнение счёта</div>
-    <div class="section-sub">Выбери счёт-источник и сумму перевода</div>
+    <div class="section-title">Перевод между счетами</div>
+    <div class="section-sub">Счёт-источник → ваш счёт</div>
 
     <div class="source-card">
       <div class="source-icon">${BILLIONAIRE_ACCOUNT.emoji}</div>
@@ -116,7 +114,7 @@ function renderTopup() {
     <div class="card">
       <div class="field">
         <label>Сумма перевода, ₽</label>
-        <input class="input" id="topup-amount" type="number" inputmode="numeric" min="1" placeholder="Введи сумму" />
+        <input class="input" id="transfer-amount" type="number" inputmode="numeric" min="1" placeholder="Введи сумму" />
         <div class="quick-row">
           <button class="quick" data-amt="1000">1 000</button>
           <button class="quick" data-amt="10000">10 000</button>
@@ -124,9 +122,9 @@ function renderTopup() {
           <button class="quick" data-amt="1000000">1 000 000</button>
         </div>
       </div>
-      <button class="btn btn-primary" style="width:100%" id="topup-next">Перевести</button>
+      <button class="btn btn-primary" style="width:100%" id="transfer-next">Перевести</button>
       <div style="font-size:11px;color:var(--muted);margin-top:10px;text-align:center">
-        Демо-операция. Потребуется пин-код: 12345.
+        Демо-операция. Пин-код: 12345.
       </div>
     </div>
   `;
@@ -135,7 +133,7 @@ function renderTopup() {
 function renderDonate() {
   return `
     <div class="section-title">Донат в «Кейс Симулятор»</div>
-    <div class="section-sub">Введи сумму в голде — спишем виртуальные рубли</div>
+    <div class="section-sub">Введи количество голды — спишем виртуальные рубли</div>
 
     <div class="card">
       <div class="field">
@@ -155,7 +153,7 @@ function renderDonate() {
       </div>
       <button class="btn btn-primary" style="width:100%" id="donate-next">Оплатить</button>
       <div style="font-size:11px;color:var(--muted);margin-top:10px;text-align:center">
-        Демо-операция. Потребуется пин-код: 12345.
+        Демо-операция. Пин-код: 12345.
       </div>
     </div>
   `;
@@ -221,7 +219,7 @@ function renderHomeHistory() {
     : `<div class="empty">Пока нет операций</div>`;
 }
 
-// ---------- Пин-код и экран успеха ----------
+// ---------- Пин и успех ----------
 
 function openPinPad(action) {
   pendingAction = action;
@@ -241,9 +239,9 @@ function renderPinPad() {
     </div>
     <div class="pin-pad">
       ${[1,2,3,4,5,6,7,8,9].map(n => `<button class="pin-key" data-key="${n}">${n}</button>`).join('')}
-      <button class="pin-key wide" data-key="del">Удалить</button>
+      <button class="pin-key wide" data-key="cancel">Отмена</button>
       <button class="pin-key" data-key="0">0</button>
-      <button class="pin-key wide" data-key="cancel" style="grid-column: span 2; background: rgba(255,255,255,0.15); color:#fff; border-color: rgba(255,255,255,0.3)">Отмена</button>
+      <button class="pin-key wide" data-key="del">Удалить</button>
     </div>
   `;
   document.body.appendChild(overlay);
@@ -289,14 +287,14 @@ function executePendingAction() {
   const act = pendingAction;
   pendingAction = null;
 
-  if (act.kind === 'topup') {
+  if (act.kind === 'transfer') {
     if (act.amount > state.billionaireBalance) {
       toast('На счёте Миллиардера недостаточно средств');
       return;
     }
     state.billionaireBalance -= act.amount;
     state.balance += act.amount;
-    addHistory('topup', 'Перевод с «Миллиардер»', act.amount, 'plus');
+    addHistory('transfer', 'Перевод с «Миллиардер»', act.amount, 'plus');
     saveState();
     showSuccess({
       title: 'Перевод выполнен',
@@ -309,7 +307,7 @@ function executePendingAction() {
   if (act.kind === 'donate') {
     const cost = act.gold * 0.5;
     if (state.balance < cost) {
-      toast('Недостаточно средств на счёте. Пополни баланс.');
+      toast('Недостаточно средств. Пополни баланс через перевод.');
       return;
     }
     state.balance -= cost;
@@ -348,7 +346,7 @@ function showSuccess({ title, subtitle, amount, detail }) {
 function render() {
   $screen.innerHTML =
     currentTab === 'home' ? renderHome() :
-    currentTab === 'topup' ? renderTopup() :
+    currentTab === 'transfer' ? renderTransfer() :
     currentTab === 'donate' ? renderDonate() :
     currentTab === 'history' ? renderHistory() :
     renderProfile();
@@ -359,21 +357,21 @@ function render() {
 
   if (currentTab === 'home') {
     renderHomeHistory();
-    document.getElementById('go-topup').onclick = () => switchTab('topup');
-    document.getElementById('go-donate').onclick = () => switchTab('donate');
+    document.getElementById('home-transfer').onclick = () => switchTab('transfer');
+    document.getElementById('home-donate').onclick = () => switchTab('donate');
   }
 
-  if (currentTab === 'topup') {
+  if (currentTab === 'transfer') {
     document.querySelectorAll('.quick').forEach(b => {
       b.onclick = () => {
-        document.getElementById('topup-amount').value = b.dataset.amt;
+        document.getElementById('transfer-amount').value = b.dataset.amt;
       };
     });
-    document.getElementById('topup-next').onclick = () => {
-      const amount = parseNum(document.getElementById('topup-amount').value);
+    document.getElementById('transfer-next').onclick = () => {
+      const amount = parseNum(document.getElementById('transfer-amount').value);
       if (amount <= 0) { toast('Введи сумму больше нуля'); return; }
       if (amount > state.billionaireBalance) { toast('На счёте Миллиардера недостаточно средств'); return; }
-      openPinPad({ kind: 'topup', amount });
+      openPinPad({ kind: 'transfer', amount });
     };
   }
 
