@@ -1,9 +1,9 @@
-// BluePay v10 — донат голды, Battle Pass и Спинов + рабочий переход в игру
-console.log('BluePay v10 loaded');
+// BluePay v11 — донат голды, Battle Pass и Спинов + переход в ../Case-simulator-/
+console.log('BluePay v11 loaded');
 
 const STORAGE_KEY = 'bluepay_state_v7';
 const GAME_SYNC_KEY = 'bluepay_game_sync_v1';
-const GAME_URL = 'Case-simulator-/';
+const GAME_URL = '../Case-simulator-/';
 
 const BILLIONAIRE_ACCOUNT = {
   name: 'Аккаунт Миллиардер',
