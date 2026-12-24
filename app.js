@@ -1,9 +1,9 @@
-// BluePay v9 — донат голды, Battle Pass и Спинов + синхронизация с игрой
-console.log('BluePay v9 loaded');
+// BluePay v10 — донат голды, Battle Pass и Спинов + рабочий переход в игру
+console.log('BluePay v10 loaded');
 
 const STORAGE_KEY = 'bluepay_state_v7';
 const GAME_SYNC_KEY = 'bluepay_game_sync_v1';
-const GAME_URL = '../Case-simulator-/';
+const GAME_URL = 'Case-simulator-/';
 
 const BILLIONAIRE_ACCOUNT = {
   name: 'Аккаунт Миллиардер',
@@ -136,8 +136,6 @@ function parseNum(v) {
   const n = Number(String(v).replace(/\s/g, '').replace(',', '.'));
   return isFinite(n) && n > 0 ? Math.round(n) : 0;
 }
-
-// ---------- Экраны ----------
 
 function renderHome() {
   return `
@@ -380,8 +378,6 @@ function renderHomeHistory() {
     : `<div class="empty">Пока нет операций</div>`;
 }
 
-// ---------- Успех и действия ----------
-
 function showSuccess({ title, subtitle, amount, detail, showReturnGame = false }) {
   const overlay = document.createElement('div');
   overlay.className = 'success-overlay';
@@ -472,8 +468,6 @@ function doBuyBattlePass(bp) {
     showReturnGame: true,
   });
 }
-
-// ---------- Рендер и события ----------
 
 function renderDonate() {
   if (donateView === 'bp') return renderDonateBp();
