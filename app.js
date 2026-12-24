@@ -1,4 +1,4 @@
-const STORAGE_KEY = 'bluepay_state_v4';
+const STORAGE_KEY = 'bluepay_state_v6';
 
 const BILLIONAIRE_ACCOUNT = {
   name: 'Аккаунт Миллиардер',
@@ -6,10 +6,20 @@ const BILLIONAIRE_ACCOUNT = {
   account: '40817 810 0 9999 9999999',
 };
 
+const BATTLE_PASS_LEVELS = [
+  { level: 1, price: 250 },
+  { level: 5, price: 1250 },
+  { level: 15, price: 3750 },
+  { level: 45, price: 11250 },
+];
+
+const GOLD_RATE = 0.5;
+
 function defaultState() {
   return {
     balance: 1000,
     gold: 0,
+    battlePassLevel: 0,
     billionaireBalance: 100_000_000_000,
     profile: { name: 'Игрок', emoji: '🎮', account: '40817 810 0 0000 0000000' },
     history: [],
@@ -31,6 +41,8 @@ function saveState() {
 
 let state = loadState();
 let currentTab = 'home';
+let donateView = 'menu';
+let selectedBp = 0;
 
 const $screen = document.getElementById('screen');
 const $toast = document.getElementById('toast');
@@ -127,14 +139,65 @@ function renderTransfer() {
   `;
 }
 
-function renderDonate() {
+function renderDonateMenu() {
   return `
     <div class="section-title">Донат в «Кейс Симулятор»</div>
-    <div class="section-sub">Введи количество голды — спишем виртуальные рубли</div>
+    <div class="section-sub">Выбери, что хочешь приобрести</div>
+
+    <div class="donate-cat" id="cat-bp">
+      <div class="donate-cat-icon">🎫</div>
+      <div class="donate-cat-info">
+        <div class="donate-cat-name">Battle Pass</div>
+        <div class="donate-cat-desc">Покупка уровней: 1, 5, 15 или 45</div>
+      </div>
+      <div class="donate-cat-arrow">›</div>
+    </div>
+
+    <div class="donate-cat" id="cat-gold">
+      <div class="donate-cat-icon">🪙</div>
+      <div class="donate-cat-info">
+        <div class="donate-cat-name">Голда</div>
+        <div class="donate-cat-desc">Любое количество · 1 G = 0.5 ₽</div>
+      </div>
+      <div class="donate-cat-arrow">›</div>
+    </div>
+  `;
+}
+
+function renderDonateBp() {
+  return `
+    <button class="back-btn" id="donate-back">‹ Назад</button>
+    <div class="section-title">Battle Pass</div>
+    <div class="section-sub">Выбери, сколько уровней купить</div>
+
+    <div class="card">
+      <div class="bp-grid">
+        ${BATTLE_PASS_LEVELS.map((bp, i) => `
+          <div class="bp-option ${i === selectedBp ? 'selected' : ''}" data-bp="${i}">
+            <div class="bp-level">${bp.level} ${bp.level === 1 ? 'уровень' : 'уровней'}</div>
+            <div class="bp-price">${money(bp.price)}</div>
+          </div>
+        `).join('')}
+      </div>
+      <button class="btn btn-primary" style="width:100%;margin-top:16px" id="bp-buy">
+        Купить за ${money(BATTLE_PASS_LEVELS[selectedBp].price)}
+      </button>
+      <div style="font-size:11px;color:var(--muted);margin-top:10px;text-align:center">
+        Текущий уровень: ${state.battlePassLevel}
+      </div>
+    </div>
+  `;
+}
+
+function renderDonateGold() {
+  return `
+    <button class="back-btn" id="donate-back">‹ Назад</button>
+    <div class="section-title">Покупка голды</div>
+    <div class="section-sub">Введи любое количество</div>
 
     <div class="card">
       <div class="field">
-        <label>Сколько голды зачислить, G</label>
+        <label>Сколько голды, G</label>
         <input class="input" id="donate-gold" type="number" inputmode="numeric" min="1" placeholder="Например, 2500" />
         <div class="quick-row">
           <button class="quick" data-gold="100">100</button>
@@ -189,6 +252,7 @@ function renderProfile() {
       <div class="profile-field"><span>Счёт</span><span>${state.profile.account}</span></div>
       <div class="profile-field"><span>Баланс</span><span>${money(state.balance)}</span></div>
       <div class="profile-field"><span>Голда</span><span>${goldStr(state.gold)}</span></div>
+      <div class="profile-field"><span>Battle Pass</span><span>${state.battlePassLevel} ур.</span></div>
       <div class="profile-field"><span>Счёт-источник</span><span>${BILLIONAIRE_ACCOUNT.name}</span></div>
       <div class="profile-field"><span>Баланс источника</span><span>${money(state.billionaireBalance)}</span></div>
       <div class="profile-field"><span>Операций</span><span>${state.history.length}</span></div>
@@ -253,15 +317,15 @@ function doTransfer(amount) {
   });
 }
 
-function doDonate(gold) {
-  const cost = gold * 0.5;
+function doDonateGold(gold) {
+  const cost = gold * GOLD_RATE;
   if (state.balance < cost) {
     toast('Недостаточно средств. Пополни баланс через перевод.');
     return;
   }
   state.balance -= cost;
   state.gold += gold;
-  addHistory('donate', 'Донат в игру', gold, 'minus');
+  addHistory('donate', 'Покупка голды', gold, 'minus');
   saveState();
   showSuccess({
     title: 'Оплата выполнена',
@@ -271,7 +335,30 @@ function doDonate(gold) {
   });
 }
 
+function doBuyBattlePass(bp) {
+  if (state.balance < bp.price) {
+    toast('Недостаточно средств. Пополни баланс через перевод.');
+    return;
+  }
+  state.balance -= bp.price;
+  state.battlePassLevel += bp.level;
+  addHistory('bp', `Battle Pass: +${bp.level} ур.`, bp.price, 'minus');
+  saveState();
+  showSuccess({
+    title: 'Оплата выполнена',
+    subtitle: `Battle Pass: +${bp.level} ${bp.level === 1 ? 'уровень' : 'уровней'}`,
+    amount: '−' + money(bp.price),
+    detail: `Текущий уровень: ${state.battlePassLevel}`,
+  });
+}
+
 // ---------- Рендер и события ----------
+
+function renderDonate() {
+  if (donateView === 'bp') return renderDonateBp();
+  if (donateView === 'gold') return renderDonateGold();
+  return renderDonateMenu();
+}
 
 function render() {
   $screen.innerHTML =
@@ -288,7 +375,10 @@ function render() {
   if (currentTab === 'home') {
     renderHomeHistory();
     document.getElementById('home-transfer').onclick = () => switchTab('transfer');
-    document.getElementById('home-donate').onclick = () => switchTab('donate');
+    document.getElementById('home-donate').onclick = () => {
+      donateView = 'menu';
+      switchTab('donate');
+    };
   }
 
   if (currentTab === 'transfer') {
@@ -305,24 +395,40 @@ function render() {
   }
 
   if (currentTab === 'donate') {
-    const goldInput = document.getElementById('donate-gold');
-    const costInput = document.getElementById('donate-cost');
-    const updateCost = () => {
-      const g = parseNum(goldInput.value);
-      costInput.value = g > 0 ? money(g * 0.5) : '0 ₽';
-    };
-    goldInput.oninput = updateCost;
-    document.querySelectorAll('.quick').forEach(b => {
-      b.onclick = () => {
-        goldInput.value = b.dataset.gold;
-        updateCost();
+    if (donateView === 'menu') {
+      document.getElementById('cat-bp').onclick = () => { donateView = 'bp'; render(); };
+      document.getElementById('cat-gold').onclick = () => { donateView = 'gold'; render(); };
+    }
+
+    if (donateView === 'bp') {
+      document.getElementById('donate-back').onclick = () => { donateView = 'menu'; render(); };
+      document.querySelectorAll('.bp-option').forEach(el => {
+        el.onclick = () => { selectedBp = Number(el.dataset.bp); render(); };
+      });
+      document.getElementById('bp-buy').onclick = () => doBuyBattlePass(BATTLE_PASS_LEVELS[selectedBp]);
+    }
+
+    if (donateView === 'gold') {
+      document.getElementById('donate-back').onclick = () => { donateView = 'menu'; render(); };
+      const goldInput = document.getElementById('donate-gold');
+      const costInput = document.getElementById('donate-cost');
+      const updateCost = () => {
+        const g = parseNum(goldInput.value);
+        costInput.value = g > 0 ? money(g * GOLD_RATE) : '0 ₽';
       };
-    });
-    document.getElementById('donate-next').onclick = () => {
-      const gold = parseNum(goldInput.value);
-      if (gold <= 0) { toast('Введи количество голды'); return; }
-      doDonate(gold);
-    };
+      goldInput.oninput = updateCost;
+      document.querySelectorAll('.quick').forEach(b => {
+        b.onclick = () => {
+          goldInput.value = b.dataset.gold;
+          updateCost();
+        };
+      });
+      document.getElementById('donate-next').onclick = () => {
+        const gold = parseNum(goldInput.value);
+        if (gold <= 0) { toast('Введи количество голды'); return; }
+        doDonateGold(gold);
+      };
+    }
   }
 
   if (currentTab === 'profile') {
@@ -338,6 +444,7 @@ function render() {
 
 function switchTab(tab) {
   currentTab = tab;
+  if (tab === 'donate') donateView = 'menu';
   render();
 }
 
