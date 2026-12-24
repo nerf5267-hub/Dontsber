@@ -1,5 +1,4 @@
-const STORAGE_KEY = 'bluepay_state_v3';
-const PIN = '12345';
+const STORAGE_KEY = 'bluepay_state_v4';
 
 const BILLIONAIRE_ACCOUNT = {
   name: 'Аккаунт Миллиардер',
@@ -32,8 +31,6 @@ function saveState() {
 
 let state = loadState();
 let currentTab = 'home';
-let pendingAction = null;
-let pinBuffer = '';
 
 const $screen = document.getElementById('screen');
 const $toast = document.getElementById('toast');
@@ -124,7 +121,7 @@ function renderTransfer() {
       </div>
       <button class="btn btn-primary" style="width:100%" id="transfer-next">Перевести</button>
       <div style="font-size:11px;color:var(--muted);margin-top:10px;text-align:center">
-        Демо-операция. Пин-код: 12345.
+        Демо-операция. Реальные деньги не списываются.
       </div>
     </div>
   `;
@@ -153,7 +150,7 @@ function renderDonate() {
       </div>
       <button class="btn btn-primary" style="width:100%" id="donate-next">Оплатить</button>
       <div style="font-size:11px;color:var(--muted);margin-top:10px;text-align:center">
-        Демо-операция. Пин-код: 12345.
+        Демо-операция. Реальные деньги не списываются.
       </div>
     </div>
   `;
@@ -219,109 +216,7 @@ function renderHomeHistory() {
     : `<div class="empty">Пока нет операций</div>`;
 }
 
-// ---------- Пин и успех ----------
-
-function openPinPad(action) {
-  pendingAction = action;
-  pinBuffer = '';
-  renderPinPad();
-}
-
-function renderPinPad() {
-  const overlay = document.createElement('div');
-  overlay.className = 'success-overlay';
-  overlay.id = 'pin-overlay';
-  overlay.innerHTML = `
-    <div class="success-title">Введите пин-код</div>
-    <div class="success-sub">Демо-подтверждение операции</div>
-    <div class="pin-dots">
-      ${[0,1,2,3,4].map(i => `<div class="pin-dot ${i < pinBuffer.length ? 'filled' : ''}"></div>`).join('')}
-    </div>
-    <div class="pin-pad">
-      ${[1,2,3,4,5,6,7,8,9].map(n => `<button class="pin-key" data-key="${n}">${n}</button>`).join('')}
-      <button class="pin-key wide" data-key="cancel">Отмена</button>
-      <button class="pin-key" data-key="0">0</button>
-      <button class="pin-key wide" data-key="del">Удалить</button>
-    </div>
-  `;
-  document.body.appendChild(overlay);
-
-  overlay.querySelectorAll('.pin-key').forEach(btn => {
-    btn.onclick = () => {
-      const k = btn.dataset.key;
-      if (k === 'cancel') { closePinPad(); return; }
-      if (k === 'del') { pinBuffer = pinBuffer.slice(0, -1); refreshPinDots(overlay); return; }
-      if (pinBuffer.length < 5) {
-        pinBuffer += k;
-        refreshPinDots(overlay);
-        if (pinBuffer.length === 5) {
-          if (pinBuffer === PIN) {
-            closePinPad();
-            executePendingAction();
-          } else {
-            toast('Неверный пин-код');
-            pinBuffer = '';
-            refreshPinDots(overlay);
-          }
-        }
-      }
-    };
-  });
-}
-
-function refreshPinDots(overlay) {
-  overlay.querySelectorAll('.pin-dot').forEach((dot, i) => {
-    dot.classList.toggle('filled', i < pinBuffer.length);
-  });
-}
-
-function closePinPad() {
-  const el = document.getElementById('pin-overlay');
-  if (el) el.remove();
-  pendingAction = null;
-  pinBuffer = '';
-}
-
-function executePendingAction() {
-  if (!pendingAction) return;
-  const act = pendingAction;
-  pendingAction = null;
-
-  if (act.kind === 'transfer') {
-    if (act.amount > state.billionaireBalance) {
-      toast('На счёте Миллиардера недостаточно средств');
-      return;
-    }
-    state.billionaireBalance -= act.amount;
-    state.balance += act.amount;
-    addHistory('transfer', 'Перевод с «Миллиардер»', act.amount, 'plus');
-    saveState();
-    showSuccess({
-      title: 'Перевод выполнен',
-      subtitle: 'Средства зачислены на ваш счёт',
-      amount: '+' + money(act.amount),
-      detail: `${BILLIONAIRE_ACCOUNT.name} → ${state.profile.name}`,
-    });
-  }
-
-  if (act.kind === 'donate') {
-    const cost = act.gold * 0.5;
-    if (state.balance < cost) {
-      toast('Недостаточно средств. Пополни баланс через перевод.');
-      return;
-    }
-    state.balance -= cost;
-    state.gold += act.gold;
-    addHistory('donate', `Донат в игру`, act.gold, 'minus');
-    saveState();
-    showSuccess({
-      title: 'Перевод выполнен',
-      subtitle: `Зачислено в «Кейс Симулятор»`,
-      amount: '+' + goldStr(act.gold),
-      detail: `Списано ${money(cost)}`,
-    });
-  }
-}
+// ---------- Успех и действия ----------
 
 function showSuccess({ title, subtitle, amount, detail }) {
   const overlay = document.createElement('div');
@@ -339,6 +234,41 @@ function showSuccess({ title, subtitle, amount, detail }) {
     overlay.remove();
     render();
   };
+}
+
+function doTransfer(amount) {
+  if (amount > state.billionaireBalance) {
+    toast('На счёте Миллиардера недостаточно средств');
+    return;
+  }
+  state.billionaireBalance -= amount;
+  state.balance += amount;
+  addHistory('transfer', 'Перевод с «Миллиардер»', amount, 'plus');
+  saveState();
+  showSuccess({
+    title: 'Перевод выполнен',
+    subtitle: 'Средства зачислены на ваш счёт',
+    amount: '+' + money(amount),
+    detail: `${BILLIONAIRE_ACCOUNT.name} → ${state.profile.name}`,
+  });
+}
+
+function doDonate(gold) {
+  const cost = gold * 0.5;
+  if (state.balance < cost) {
+    toast('Недостаточно средств. Пополни баланс через перевод.');
+    return;
+  }
+  state.balance -= cost;
+  state.gold += gold;
+  addHistory('donate', 'Донат в игру', gold, 'minus');
+  saveState();
+  showSuccess({
+    title: 'Оплата выполнена',
+    subtitle: 'Голда зачислена в «Кейс Симулятор»',
+    amount: '+' + goldStr(gold),
+    detail: `Списано ${money(cost)}`,
+  });
 }
 
 // ---------- Рендер и события ----------
@@ -370,8 +300,7 @@ function render() {
     document.getElementById('transfer-next').onclick = () => {
       const amount = parseNum(document.getElementById('transfer-amount').value);
       if (amount <= 0) { toast('Введи сумму больше нуля'); return; }
-      if (amount > state.billionaireBalance) { toast('На счёте Миллиардера недостаточно средств'); return; }
-      openPinPad({ kind: 'transfer', amount });
+      doTransfer(amount);
     };
   }
 
@@ -392,9 +321,7 @@ function render() {
     document.getElementById('donate-next').onclick = () => {
       const gold = parseNum(goldInput.value);
       if (gold <= 0) { toast('Введи количество голды'); return; }
-      const cost = gold * 0.5;
-      if (state.balance < cost) { toast('Недостаточно средств на счёте'); return; }
-      openPinPad({ kind: 'donate', gold });
+      doDonate(gold);
     };
   }
 
