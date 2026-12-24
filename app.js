@@ -1,4 +1,7 @@
-const STORAGE_KEY = 'bluepay_state_v6';
+// BluePay v7 — меню доната с категориями, без промокодов, без пин-кода
+console.log('BluePay v7 loaded');
+
+const STORAGE_KEY = 'bluepay_state_v7';
 
 const BILLIONAIRE_ACCOUNT = {
   name: 'Аккаунт Миллиардер',
